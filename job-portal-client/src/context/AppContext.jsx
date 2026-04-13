@@ -1,34 +1,14 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-toastify';
 
-
 export const AppContext = createContext();
 
-const initialAdmin = [{
-  id: 'admin_1',
-  name: 'Super Admin',
-  email: 'admin@test.com',
-  password: 'admin',
-  role: 'admin',
-  status: 'accepted'
-}];
+const API_BASE = 'http://localhost:5000/api';
 
 export const AppProvider = ({ children }) => {
-  const [users, setUsers] = useState(() => {
-    const saved = localStorage.getItem('jb_users');
-    return saved ? JSON.parse(saved) : initialAdmin;
-  });
-
-  const [jobs, setJobs] = useState(() => {
-    const saved = localStorage.getItem('jb_jobs');
-    return saved ? JSON.parse(saved) : [];
-  });
-
-  const [applications, setApplications] = useState(() => {
-    const saved = localStorage.getItem('jb_applications');
-    return saved ? JSON.parse(saved) : [];
-  });
-
+  const [users, setUsers] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [applications, setApplications] = useState([]);
   const [session, setSession] = useState(() => {
     const saved = localStorage.getItem('jb_session');
     return saved ? JSON.parse(saved) : null;
@@ -38,6 +18,67 @@ export const AppProvider = ({ children }) => {
   const [userLocation, setUserLocation] = useState(null); // [lat, lng]
   const [locationStatus, setLocationStatus] = useState('idle'); // idle | loading | success | error
   const [locationError, setLocationError] = useState('');
+
+  // Fetch Users
+  const fetchUsers = useCallback(async () => {
+    try {
+      const resp = await fetch(`${API_BASE}/users`);
+      const data = await resp.json();
+      if (data.success) {
+        setUsers(data.users);
+      }
+    } catch (error) {
+      console.error('Failed to fetch users:', error);
+    }
+  }, []);
+
+  // Fetch Jobs
+  const fetchJobs = useCallback(async () => {
+    try {
+      const resp = await fetch(`${API_BASE}/jobs`);
+      const data = await resp.json();
+      if (data.success) {
+        // Map snake_case to camelCase
+        const mappedJobs = data.jobs.map(j => ({
+          ...j,
+          employerId: j.employer_id,
+          employerName: j.employer_name,
+          workingHours: j.working_hours,
+          lat: parseFloat(j.lat),
+          lng: parseFloat(j.lng)
+        }));
+        setJobs(mappedJobs);
+      }
+    } catch (error) {
+      console.error('Failed to fetch jobs:', error);
+    }
+  }, []);
+
+  // Fetch Applications
+  const fetchApplications = useCallback(async () => {
+    if (!session) return;
+    try {
+      const url = session.role === 'user' 
+        ? `${API_BASE}/applications?user_id=${session.id}`
+        : `${API_BASE}/applications`;
+      const resp = await fetch(url);
+      const data = await resp.json();
+      if (data.success) {
+        // Map snake_case to camelCase
+        const mappedApps = data.applications.map(a => ({
+          ...a,
+          jobId: a.job_id,
+          userId: a.user_id,
+          jobTitle: a.job_title,
+          applicantName: a.applicant_name,
+          coverMessage: a.cover_message
+        }));
+        setApplications(mappedApps);
+      }
+    } catch (error) {
+      console.error('Failed to fetch applications:', error);
+    }
+  }, [session]);
 
   const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -69,20 +110,17 @@ export const AppProvider = ({ children }) => {
     setLocationError('');
   };
 
-
-  // Save to local storage on changes
+  // Initial Load
   useEffect(() => {
-    localStorage.setItem('jb_users', JSON.stringify(users));
-  }, [users]);
-
-  useEffect(() => {
-    localStorage.setItem('jb_jobs', JSON.stringify(jobs));
-  }, [jobs]);
+    fetchJobs();
+    fetchUsers();
+  }, [fetchJobs, fetchUsers]);
 
   useEffect(() => {
-    localStorage.setItem('jb_applications', JSON.stringify(applications));
-  }, [applications]);
+    fetchApplications();
+  }, [fetchApplications]);
 
+  // Save session to local storage for persistence across reloads
   useEffect(() => {
     if (session) {
       localStorage.setItem('jb_session', JSON.stringify(session));
@@ -92,38 +130,131 @@ export const AppProvider = ({ children }) => {
   }, [session]);
 
   // Auth Helpers
-  const login = (email, password) => {
-    const user = users.find(u => u.email === email && u.password === password);
-    if (!user) return { success: false, message: 'Invalid credentials' };
-    if (user.status === 'pending') return { success: false, message: 'Your account is pending verification by an admin.' };
-    if (user.status === 'rejected') return { success: false, message: 'Your account has been rejected.' };
-
-    setSession(user);
-    return { success: true, user };
+  const login = async (email, password) => {
+    try {
+      const resp = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        setSession(data.user);
+        return { success: true, user: data.user };
+      } else {
+        return { success: false, message: data.message };
+      }
+    } catch (error) {
+      return { success: false, message: 'Server connection failed.' };
+    }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await fetch(`${API_BASE}/auth/logout`);
+    } catch (error) {
+      console.error('Logout failed:', error);
+    }
     setSession(null);
   };
 
-  const register = (userData) => {
-    if (users.find(u => u.email === userData.email)) {
-      return { success: false, message: 'Email already exists' };
+  const register = async (userData) => {
+    try {
+      const isFormData = userData instanceof FormData;
+      const options = {
+        method: 'POST',
+        body: isFormData ? userData : JSON.stringify(userData)
+      };
+      if (!isFormData) {
+        options.headers = { 'Content-Type': 'application/json' };
+      }
+      
+      const resp = await fetch(`${API_BASE}/auth/register`, options);
+      const data = await resp.json();
+      return data;
+    } catch (error) {
+      return { success: false, message: 'Server connection failed.' };
     }
-    const newUser = {
-      ...userData,
-      id: Date.now().toString(),
-      status: userData.role === 'admin' ? 'accepted' : 'pending' // Only normal users/employers need verification
-    };
-    setUsers([...users, newUser]);
-    return { success: true, message: 'Registration successful! Please wait for admin approval.' };
   };
 
-  const updateProfile = (userId, profileData) => {
-    setUsers(users.map(u => u.id === userId ? { ...u, ...profileData } : u));
+  // Job Application
+  const applyForJob = async (jobId, coverMessage) => {
+    if (!session) return { success: false, message: 'You must be logged in to apply.' };
+    try {
+      const resp = await fetch(`${API_BASE}/applications/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_id: jobId, user_id: session.id, cover_message: coverMessage })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        fetchApplications(); // Refresh list
+      }
+      return data;
+    } catch (error) {
+      return { success: false, message: 'Server connection failed.' };
+    }
+  };
+
+  // Job Management
+  const createJob = async (jobData) => {
+    try {
+      const resp = await fetch(`${API_BASE}/jobs/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(jobData)
+      });
+      const data = await resp.json();
+      if (data.success) {
+        fetchJobs(); // Refresh jobs list
+      }
+      return data;
+    } catch (error) {
+      return { success: false, message: 'Server connection failed.' };
+    }
+  };
+
+  const updateApplicationStatus = async (appId, status) => {
+    try {
+      const resp = await fetch(`${API_BASE}/applications/update_status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: appId, status })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        fetchApplications(); // Refresh applications list
+      }
+      return data;
+    } catch (error) {
+      return { success: false, message: 'Server connection failed.' };
+    }
+  };
+
+  const updateUserStatus = async (userId, status) => {
+    try {
+      const resp = await fetch(`${API_BASE}/users/${userId}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      const data = await resp.json();
+      if (data.success) {
+        fetchUsers();
+      }
+      return data;
+    } catch (error) {
+      return { success: false, message: 'Server connection failed.' };
+    }
+  };
+
+  const updateProfile = async (userId, profileData) => {
+    // Note: Assuming a profile update endpoint exists or will be created
+    // For now, updating local session to reflect UI changes if it's the current user
     if (session && session.id === userId) {
       setSession({ ...session, ...profileData });
     }
+    return { success: true };
   };
 
   return (
@@ -134,9 +265,14 @@ export const AppProvider = ({ children }) => {
       session, setSession,
       login, logout, register,
       updateProfile,
-      userLocation, locationStatus, locationError, requestLocation, clearLocation
+      updateUserStatus,
+      applyForJob,
+      createJob,
+      updateApplicationStatus,
+      userLocation, locationStatus, locationError, requestLocation, clearLocation,
+      refreshJobs: fetchJobs,
+      refreshApplications: fetchApplications
     }}>
-
       {children}
     </AppContext.Provider>
   );

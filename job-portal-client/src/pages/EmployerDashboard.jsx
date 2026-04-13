@@ -5,7 +5,7 @@ import { Navigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 
 const EmployerDashboard = () => {
-  const { session, jobs, setJobs, applications, setApplications, users, updateProfile } = useContext(AppContext);
+  const { session, jobs, applications, users, updateProfile, createJob, updateApplicationStatus } = useContext(AppContext);
   const [key, setKey] = useState('post');
   const [isPosting, setIsPosting] = useState(false);
   
@@ -46,19 +46,21 @@ const EmployerDashboard = () => {
       const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
       const data = await response.json();
       if (data && data.length > 0) {
-        const newJob = {
+        const result = await createJob({
           ...jobData,
-          id: Date.now().toString(),
-          employerId: session.id,
-          employerName: companyData.companyName || session.name,
+          employer_id: session.id,
+          employer_name: companyData.companyName || session.name,
           lat: parseFloat(data[0].lat),
-          lng: parseFloat(data[0].lon),
-          createdAt: new Date().toISOString()
-        };
-        setJobs([...jobs, newJob]);
-        toast.success(`Job posted! Mapped to: ${data[0].display_name}`);
-        setJobData({ title: '', description: '', salary: '', workingHours: '', locality: '', city: '', state: '' });
-        setKey('applications');
+          lng: parseFloat(data[0].lon)
+        });
+
+        if (result.success) {
+          toast.success(`Job posted! Mapped to: ${data[0].display_name}`);
+          setJobData({ title: '', description: '', salary: '', workingHours: '', locality: '', city: '', state: '' });
+          setKey('applications');
+        } else {
+          toast.error(result.message);
+        }
       } else {
         toast.error('Could not find location on map.');
       }
@@ -75,12 +77,13 @@ const EmployerDashboard = () => {
     toast.success('Company details updated successfully!');
   };
 
-  const handleApplicationAction = (appId, newStatus) => {
-    const updatedApps = applications.map(app => 
-      app.id === appId ? { ...app, status: newStatus } : app
-    );
-    setApplications(updatedApps);
-    toast.success(`Application marked as ${newStatus}`);
+  const handleApplicationAction = async (appId, newStatus) => {
+    const result = await updateApplicationStatus(appId, newStatus);
+    if (result.success) {
+      toast.success(result.message);
+    } else {
+      toast.error(result.message);
+    }
   };
 
   const viewApplicantProfile = (applicantId) => {

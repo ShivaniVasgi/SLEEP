@@ -1,22 +1,30 @@
-import React, { useContext } from 'react';
-import { Container, Table, Button, Badge, Card } from 'react-bootstrap';
+import React, { useContext, useState } from 'react';
+import { Container, Table, Button, Badge, Card, Modal, Image, Row, Col } from 'react-bootstrap';
 import { AppContext } from '../context/AppContext';
 import { Navigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 
 const AdminDashboard = () => {
-  const { session, users, setUsers } = useContext(AppContext);
+  const { session, users, updateUserStatus } = useContext(AppContext);
+  const [showKycModal, setShowKycModal] = useState(false);
+  const [selectedKycUser, setSelectedKycUser] = useState(null);
 
   if (!session || session.role !== 'admin') {
     return <Navigate to="/login" replace />;
   }
 
-  const handleStatusChange = (userId, newStatus) => {
-    const updatedUsers = users.map(u => 
-      u.id === userId ? { ...u, status: newStatus } : u
-    );
-    setUsers(updatedUsers);
-    toast.success(`User ${newStatus} successfully!`);
+  const handleStatusChange = async (userId, newStatus) => {
+    const result = await updateUserStatus(userId, newStatus);
+    if (result && result.success) {
+      toast.success(`User ${newStatus} successfully!`);
+    } else {
+      toast.error('Failed to update user status.');
+    }
+  };
+
+  const handleViewKyc = (user) => {
+    setSelectedKycUser(user);
+    setShowKycModal(true);
   };
 
   return (
@@ -31,6 +39,7 @@ const AdminDashboard = () => {
                 <th>Email</th>
                 <th>Role</th>
                 <th>Status</th>
+                <th>KYC</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -53,6 +62,13 @@ const AdminDashboard = () => {
                     >
                       {user.status}
                     </Badge>
+                  </td>
+                  <td>
+                    {user.role === 'employer' ? (
+                       <Button variant="outline-primary" size="sm" onClick={() => handleViewKyc(user)}>View KYC</Button>
+                    ) : (
+                       <span className="text-muted small">N/A</span>
+                    )}
                   </td>
                   <td>
                     {user.status === 'pending' && (
@@ -82,7 +98,7 @@ const AdminDashboard = () => {
               ))}
               {users.filter(u => u.id !== session.id).length === 0 && (
                 <tr>
-                  <td colSpan="5" className="text-center py-4 text-muted">
+                  <td colSpan="6" className="text-center py-4 text-muted">
                     No users registered yet.
                   </td>
                 </tr>
@@ -91,6 +107,50 @@ const AdminDashboard = () => {
           </Table>
         </Card.Body>
       </Card>
+
+      <Modal show={showKycModal} onHide={() => setShowKycModal(false)} size="lg">
+        <Modal.Header closeButton>
+          <Modal.Title>KYC Details - {selectedKycUser?.name}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {selectedKycUser && selectedKycUser.kyc ? (
+             <div>
+                <Row className="mb-3">
+                    <Col><strong>Company:</strong> {selectedKycUser.company_name || 'N/A'}</Col>
+                    <Col><strong>Phone Verified:</strong> {selectedKycUser.kyc.phone_verified ? 'Yes ✅' : 'No ❌'}</Col>
+                </Row>
+                <Row className="mb-3">
+                    <Col><strong>Aadhar Number:</strong> {selectedKycUser.kyc.aadhar_number}</Col>
+                </Row>
+                <Row>
+                     <Col md={6}>
+                         <h6 className="mb-2">Aadhar Document</h6>
+                         <Image src={`http://localhost:5000/api/users/${selectedKycUser.id}/kyc/aadhar`} fluid className="border rounded" alt="Aadhar" />
+                     </Col>
+                     <Col md={6}>
+                         <h6 className="mb-2">Photo Document</h6>
+                         <Image src={`http://localhost:5000/api/users/${selectedKycUser.id}/kyc/photo`} fluid className="border rounded" alt="Photo" />
+                     </Col>
+                </Row>
+             </div>
+          ) : (
+              <p>No KYC Information available for this user.</p>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setShowKycModal(false)}>
+            Close
+          </Button>
+          {selectedKycUser?.status === 'pending' && (
+              <>
+                <Button variant="success" onClick={() => { handleStatusChange(selectedKycUser.id, 'accepted'); setShowKycModal(false); }}>
+                    Approve Employer
+                </Button>
+              </>
+          )}
+        </Modal.Footer>
+      </Modal>
+
     </Container>
   );
 };

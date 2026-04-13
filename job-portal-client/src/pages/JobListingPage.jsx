@@ -7,7 +7,7 @@ import JobCard from '../components/JobCard';
 import ApplyModal from '../components/ApplyModal';
 
 const JobListingPage = () => {
-  const { session, jobs, setJobs, applications, setApplications, userLocation } = useContext(AppContext);
+  const { session, jobs, setJobs, applications, applyForJob, userLocation } = useContext(AppContext);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -55,20 +55,17 @@ const JobListingPage = () => {
     setShowApplyModal(true);
   };
 
-  const handleApplySubmit = (coverMessage) => {
+  const handleApplySubmit = async (coverMessage) => {
     if (!isJobSeeker || !selectedJob) {
       return;
     }
-    const newApp = {
-      id: Date.now().toString(),
-      jobId: selectedJob.id,
-      userId: session.id,
-      status: 'pending',
-      coverMessage,
-    };
-    setApplications([...applications, newApp]);
-    toast.success('Application submitted successfully!');
-    setShowApplyModal(false);
+    const result = await applyForJob(selectedJob.id, coverMessage);
+    if (result.success) {
+      toast.success(result.message);
+      setShowApplyModal(false);
+    } else {
+      toast.error(result.message);
+    }
   };
 
   const handleDeleteJob = (jobId) => {

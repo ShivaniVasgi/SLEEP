@@ -1,8 +1,8 @@
 -- Run this in phpMyAdmin > SQL tab
 -- Creates the database and all required tables for JobConnect
 
-CREATE DATABASE IF NOT EXISTS users_db;
-USE users_db;
+CREATE DATABASE IF NOT EXISTS job_portal;
+USE job_portal;
 
 -- USERS TABLE
 CREATE TABLE IF NOT EXISTS users (
@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   state VARCHAR(100),
   lat DECIMAL(10, 7),
   lng DECIMAL(10, 7),
+  salary VARCHAR(50),
+  working_hours VARCHAR(50),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (employer_id) REFERENCES users(id) ON DELETE CASCADE
 );

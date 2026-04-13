@@ -39,7 +39,7 @@ const FlyToLocation = ({ coords }) => {
 };
 
 const NearbyJobsPage = () => {
-  const { session, jobs, applications, setApplications, userLocation, locationStatus, locationError, requestLocation, clearLocation } = useContext(AppContext);
+  const { session, jobs, applications, userLocation, locationStatus, locationError, requestLocation, clearLocation, applyForJob } = useContext(AppContext);
   const [searchRadius, setSearchRadius] = useState(0);
   const [selectedJob, setSelectedJob] = useState(null);
   const [showApplyModal, setShowApplyModal] = useState(false);
@@ -74,17 +74,15 @@ const NearbyJobsPage = () => {
     setShowApplyModal(true);
   };
 
-  const handleApplySubmit = (coverMessage) => {
-    const newApp = {
-      id: Date.now().toString(),
-      jobId: selectedJob.id,
-      userId: session.id,
-      status: 'pending',
-      coverMessage,
-    };
-    setApplications([...applications, newApp]);
-    toast.success('Application submitted successfully!');
-    setShowApplyModal(false);
+  const handleApplySubmit = async (coverMessage) => {
+    if (!selectedJob) return;
+    const result = await applyForJob(selectedJob.id, coverMessage);
+    if (result.success) {
+      toast.success(result.message);
+      setShowApplyModal(false);
+    } else {
+      toast.error(result.message);
+    }
   };
 
   const indiaCenter = [20.5937, 78.9629];

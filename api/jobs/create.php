@@ -11,11 +11,11 @@ $description   = $conn->real_escape_string($data['description'] ?? '');
 $locality      = $conn->real_escape_string($data['locality'] ?? '');
 $city          = $conn->real_escape_string($data['city'] ?? '');
 $state         = $conn->real_escape_string($data['state'] ?? '');
-$lat           = floatval($data['lat'] ?? 0);
-$lng           = floatval($data['lng'] ?? 0);
+$salary        = $conn->real_escape_string($data['salary'] ?? '');
+$working_hours = $conn->real_escape_string($data['workingHours'] ?? '');
 
-$conn->query("INSERT INTO jobs (employer_id, employer_name, title, description, locality, city, state, lat, lng)
-    VALUES ($employer_id, '$employer_name', '$title', '$description', '$locality', '$city', '$state', $lat, $lng)");
+$conn->query("INSERT INTO jobs (employer_id, employer_name, title, description, locality, city, state, lat, lng, salary, working_hours)
+    VALUES ($employer_id, '$employer_name', '$title', '$description', '$locality', '$city', '$state', $lat, $lng, '$salary', '$working_hours')");
 
 $newId = $conn->insert_id;
 $result = $conn->query("SELECT * FROM jobs WHERE id = $newId");
